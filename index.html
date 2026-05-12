@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>科室弹窗配置 — 原型设计</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #f0f2f5; }
+
+/* 导航 */
+.nav { display: flex; background: #1677ff; padding: 0 24px; height: 48px; align-items: center; gap: 8px; }
+.nav-btn { color: #fff; background: transparent; border: 1px solid rgba(255,255,255,0.4); padding: 4px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.nav-btn.active { background: rgba(255,255,255,0.25); border-color: #fff; }
+.nav-title { color: #fff; font-size: 15px; font-weight: 600; margin-right: 16px; }
+
+/* 页面容器 */
+.page { display: none; }
+.page.active { display: block; }
+
+/* ===== 自助机端 ===== */
+.kiosk-wrap { background: #EEF2FF; min-height: calc(100vh - 48px); display: flex; flex-direction: column; align-items: center; }
+.kiosk-screen { width: 1280px; }
+
+/* 头部 */
+.kiosk-header { width: 1280px; height: 100px; background: linear-gradient(178deg, #518EF8 0%, #284FEF 100%); display: flex; align-items: center; padding: 0 40px; }
+.kiosk-header-title { color: #fff; font-size: 32px; font-weight: 700; letter-spacing: 4px; }
+
+/* 选择科室行 */
+.kiosk-sub { width: 1280px; height: 80px; background: #FFFFFF; box-shadow: 0px 2px 13px 0px rgba(212,212,212,0.5); display: flex; align-items: center; padding: 0 40px; }
+.kiosk-sub-title { font-size: 22px; font-weight: 600; color: #333; flex: 1; }
+.kiosk-sub-actions { display: flex; gap: 16px; }
+.kiosk-action-btn { height: 44px; padding: 0 28px; border-radius: 22px; font-size: 16px; cursor: pointer; display: flex; align-items: center; gap: 6px; border: none; }
+.kiosk-action-btn.prev { background: #fff; border: 1px solid #284FEF; color: #284FEF; }
+.kiosk-action-btn.home { background: linear-gradient(178deg, #518EF8 0%, #284FEF 100%); color: #fff; }
+
+/* 科室列表区 */
+.kiosk-body { width: 1280px; padding: 32px 40px; }
+.kiosk-section-title { font-size: 18px; color: #333; font-weight: 600; margin-bottom: 24px; padding-left: 12px; border-left: 4px solid #284FEF; }
+.dept-grid { display: grid; grid-template-columns: repeat(3, 384px); gap: 24px; }
+
+/* 科室卡片 */
+.dept-card { width: 384px; height: 207px; background: #FFFFFF; box-shadow: 3px 5px 12px 0px rgba(183,183,183,0.5); border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; position: relative; overflow: hidden; }
+.dept-card:hover { transform: translateY(-4px); box-shadow: 3px 8px 20px 0px rgba(40,79,239,0.18); }
+.dept-card.has-notice { border: 2px solid #ff4d4f; }
+.dept-card.has-notice:hover { box-shadow: 3px 8px 20px 0px rgba(255,77,79,0.18); }
+.dept-icon { font-size: 48px; margin-bottom: 12px; }
+.dept-name { font-size: 20px; color: #333; font-weight: 600; }
+.dept-badge { position: absolute; top: 14px; right: 14px; background: #ff4d4f; color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+
+/* 弹窗 */
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 1000; justify-content: center; align-items: center; }
+.modal-mask.show { display: flex; }
+.modal-box { background: #fff; border-radius: 12px; width: 560px; max-height: 80vh; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+.modal-header { background: #1677ff; color: #fff; text-align: center; padding: 18px 24px; font-size: 20px; font-weight: 600; }
+.modal-body { padding: 24px; overflow-y: auto; flex: 1; }
+.modal-content-item { font-size: 15px; line-height: 1.9; margin-bottom: 8px; }
+.modal-content-item.black { color: #333; }
+.modal-content-item.red { color: #ff4d4f; font-weight: 500; }
+.modal-footer { padding: 16px 24px; border-top: 1px solid #f0f0f0; display: flex; gap: 12px; justify-content: flex-end; }
+.btn { padding: 8px 24px; border-radius: 6px; font-size: 14px; cursor: pointer; border: none; }
+.btn-default { background: #fff; border: 1px solid #d9d9d9; color: #333; }
+.btn-default:hover { border-color: #1677ff; color: #1677ff; }
+.btn-primary { background: #1677ff; color: #fff; }
+.btn-primary:hover { background: #0958d9; }
+.btn-danger { background: #ff4d4f; color: #fff; }
+.btn-danger:hover { background: #d9363e; }
+.btn-link { background: none; border: none; color: #1677ff; cursor: pointer; font-size: 13px; padding: 0 4px; }
+.btn-link.red { color: #ff4d4f; }
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <span class="nav-title">科室弹窗配置 — 原型演示</span>
+  <button class="nav-btn active" onclick="switchPage('kiosk')">自助机端</button>
+  <button class="nav-btn" onclick="switchPage('console')">控制台端</button>
+</div>
+
+<!-- 自助机端 -->
+<div class="page active" id="page-kiosk">
+  <div class="kiosk-wrap">
+    <div class="kiosk-screen">
+      <div class="kiosk-header">
+        <div class="kiosk-header-title">江阴人民医院智能终端</div>
+      </div>
+      <div class="kiosk-sub">
+        <div class="kiosk-sub-title">选择科室</div>
+        <div class="kiosk-sub-actions">
+          <button class="kiosk-action-btn prev">
+            <span>←</span>
+            <span>上一步</span>
+          </button>
+          <button class="kiosk-action-btn home">
+            <span>🏠</span>
+            <span>返回首页</span>
+          </button>
+        </div>
+      </div>
+      <div class="kiosk-body">
+        <div class="kiosk-section-title">口腔科室</div>
+        <div class="dept-grid">
+          <div class="dept-card has-notice" onclick="showModal('oral')">
+            <div class="dept-badge">须知</div>
+            <div class="dept-icon">🦷</div>
+            <div class="dept-name">口腔科</div>
+          </div>
+          <div class="dept-card has-notice" onclick="showModal('ortho')">
+            <div class="dept-badge">须知</div>
+            <div class="dept-icon">😬</div>
+            <div class="dept-name">口腔正畸科</div>
+          </div>
+          <div class="dept-card" onclick="showModal(null)">
+            <div class="dept-icon">🦴</div>
+            <div class="dept-name">口腔修复科</div>
+          </div>
+          <div class="dept-card" onclick="showModal(null)">
+            <div class="dept-icon">🔬</div>
+            <div class="dept-name">口腔颌面外科</div>
+          </div>
+          <div class="dept-card" onclick="showModal(null)">
+            <div class="dept-icon">👶</div>
+            <div class="dept-name">儿童口腔科</div>
+          </div>
+          <div class="dept-card" onclick="showModal(null)">
+            <div class="dept-icon">🩺</div>
+            <div class="dept-name">牙周病科</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：口腔科 -->
+<div class="modal-mask" id="modal-oral">
+  <div class="modal-box">
+    <div class="modal-header">口腔科</div>
+    <div class="modal-body">
+      <div class="modal-content-item black">本科室挂号须知：</div>
+      <div class="modal-content-item black">初诊患者请携带本人身份证及既往病历资料，以便医生了解病史。</div>
+      <div class="modal-content-item black">挂号后请在候诊区等待叫号，就诊时间约为挂号后 30-60 分钟。</div>
+      <div class="modal-content-item red">⚠ 口腔正畸专项门诊每周二、四下午开诊，其余时间不接诊正畸患者，请合理安排就诊时间。</div>
+      <div class="modal-content-item red">⚠ 如需拔牙，请提前告知是否有高血压、糖尿病、心脏病等基础疾病，以便评估手术风险。</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-default" onclick="closeModal('modal-oral')">取 消</button>
+      <button class="btn btn-primary" onclick="goNext('modal-oral')">继续挂号</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：口腔正畸科 -->
+<div class="modal-mask" id="modal-ortho">
+  <div class="modal-box">
+    <div class="modal-header">口腔正畸科</div>
+    <div class="modal-body">
+      <div class="modal-content-item black">口腔正畸科就诊须知：</div>
+      <div class="modal-content-item black">初诊患者需携带近期口腔全景片（6个月内），如无请先至放射科拍摄。</div>
+      <div class="modal-content-item red">⚠ 本科室暂停接受新患者挂号，恢复时间另行通知，请关注医院公告。</div>
+      <div class="modal-content-item red">⚠ 已在治疗中的患者请按预约时间复诊，如需更改请提前3天致电科室。</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-default" onclick="closeModal('modal-ortho')">取 消</button>
+      <button class="btn btn-primary" onclick="goNext('modal-ortho')">继续挂号</button>
+    </div>
+  </div>
+</div>
+
+<!-- 成功提示 -->
+<div class="modal-mask" id="modal-success">
+  <div class="modal-box" style="width:360px">
+    <div class="modal-header" style="background:#52c41a">进入挂号流程</div>
+    <div class="modal-body" style="text-align:center;padding:32px 24px">
+      <div style="font-size:48px;margin-bottom:12px">✅</div>
+      <div style="font-size:16px;color:#333">已确认须知，正在跳转挂号页面…</div>
+      <div style="font-size:13px;color:#999;margin-top:8px">（原型演示，实际会跳转至挂号流程）</div>
+    </div>
+    <div class="modal-footer" style="justify-content:center">
+      <button class="btn btn-primary" onclick="closeModal('modal-success')">返回科室列表</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 控制台端 ===== -->
+<div class="page" id="page-console">
+<style>
+.console-layout { display: flex; min-height: calc(100vh - 48px); }
+.sidebar { width: 200px; background: #001529; padding: 16px 0; flex-shrink: 0; }
+.sidebar-menu-group { color: rgba(255,255,255,0.45); font-size: 11px; padding: 8px 16px 4px; text-transform: uppercase; }
+.sidebar-item { color: rgba(255,255,255,0.65); padding: 10px 24px; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.sidebar-item:hover { color: #fff; background: rgba(255,255,255,0.08); }
+.sidebar-item.active { color: #fff; background: #1677ff; }
+.console-main { flex: 1; padding: 24px; background: #f0f2f5; overflow-y: auto; }
+.page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.page-title { font-size: 18px; font-weight: 600; color: #333; }
+.card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.filter-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.filter-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #555; }
+.filter-item select, .filter-item input { border: 1px solid #d9d9d9; border-radius: 4px; padding: 5px 10px; font-size: 13px; outline: none; }
+.filter-item select:focus, .filter-item input:focus { border-color: #1677ff; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { background: #fafafa; color: #666; font-weight: 500; padding: 10px 12px; text-align: left; border-bottom: 1px solid #f0f0f0; }
+.table td { padding: 12px; border-bottom: 1px solid #f5f5f5; color: #333; vertical-align: middle; }
+.table tr:hover td { background: #fafeff; }
+.tag-red { color: #ff4d4f; font-size: 12px; }
+.pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; font-size: 13px; color: #666; }
+.page-btns { display: flex; gap: 4px; }
+.page-btn { border: 1px solid #d9d9d9; background: #fff; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.page-btn.active { background: #1677ff; color: #fff; border-color: #1677ff; }
+
+/* 抽屉 */
+.drawer-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 900; }
+.drawer-mask.show { display: block; }
+.drawer { position: fixed; top: 0; right: -520px; width: 480px; height: 100vh; background: #fff; z-index: 901; box-shadow: -4px 0 16px rgba(0,0,0,0.12); transition: right 0.3s ease; display: flex; flex-direction: column; }
+.drawer.open { right: 0; }
+.drawer-header { padding: 16px 20px; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: center; }
+.drawer-title { font-size: 16px; font-weight: 600; color: #333; }
+.drawer-close { font-size: 20px; cursor: pointer; color: #999; line-height: 1; }
+.drawer-close:hover { color: #333; }
+.drawer-body { flex: 1; overflow-y: auto; padding: 20px; }
+.drawer-footer { padding: 16px 20px; border-top: 1px solid #f0f0f0; display: flex; justify-content: flex-end; gap: 10px; }
+.form-item { margin-bottom: 18px; }
+.form-label { font-size: 13px; color: #555; margin-bottom: 6px; display: flex; align-items: center; gap: 4px; }
+.form-label .required { color: #ff4d4f; }
+.form-input { width: 100%; border: 1px solid #d9d9d9; border-radius: 4px; padding: 7px 10px; font-size: 13px; outline: none; }
+.form-input:focus { border-color: #1677ff; box-shadow: 0 0 0 2px rgba(22,119,255,0.1); }
+.form-input[disabled] { background: #f5f5f5; color: #999; cursor: not-allowed; }
+.content-list { border: 1px solid #f0f0f0; border-radius: 6px; overflow: hidden; }
+.content-row { padding: 12px; border-bottom: 1px solid #f5f5f5; background: #fafafa; }
+.content-row:last-child { border-bottom: none; }
+.content-row-top { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.content-row-top textarea { flex: 1; border: 1px solid #d9d9d9; border-radius: 4px; padding: 6px 8px; font-size: 13px; resize: vertical; min-height: 56px; outline: none; font-family: inherit; }
+.content-row-top textarea:focus { border-color: #1677ff; }
+.content-row-bottom { display: flex; align-items: center; justify-content: space-between; }
+.radio-group { display: flex; gap: 16px; }
+.radio-label { display: flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; }
+.radio-label input { cursor: pointer; }
+.add-row-btn { width: 100%; padding: 10px; border: 1px dashed #d9d9d9; background: #fff; border-radius: 0 0 6px 6px; color: #1677ff; cursor: pointer; font-size: 13px; text-align: center; }
+.add-row-btn:hover { background: #f0f7ff; border-color: #1677ff; }
+
+/* 确认弹窗 */
+.confirm-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 1000; justify-content: center; align-items: center; }
+.confirm-modal.show { display: flex; }
+.confirm-box { background: #fff; border-radius: 8px; width: 360px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
+.confirm-title { font-size: 15px; font-weight: 600; color: #333; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.confirm-desc { font-size: 13px; color: #666; margin-bottom: 20px; }
+.confirm-footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* toast */
+.toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 8px 20px; border-radius: 20px; font-size: 13px; z-index: 2000; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+
+<div class="console-layout">
+  <!-- 侧边栏 -->
+  <div class="sidebar">
+    <div style="color:#fff;font-size:15px;font-weight:600;padding:8px 16px 16px">🏥 自助机管理平台</div>
+    <div class="sidebar-menu-group">自助机管理</div>
+    <div class="sidebar-item">📱 设备管理</div>
+    <div class="sidebar-item">⚙️ 业务配置</div>
+    <div class="sidebar-item active">💬 科室弹窗配置</div>
+    <div class="sidebar-menu-group" style="margin-top:8px">系统设置</div>
+    <div class="sidebar-item">👥 用户权限</div>
+    <div class="sidebar-item">📋 操作日志</div>
+  </div>
+
+  <!-- 主内容 -->
+  <div class="console-main">
+    <div class="page-header">
+      <div class="page-title">科室弹窗配置</div>
+      <button class="btn btn-primary" onclick="openDrawer('add')">+ 新增配置</button>
+    </div>
+
+    <!-- 筛选 -->
+    <div class="card">
+      <div class="filter-row">
+        <div class="filter-item">
+          <span>科室名称：</span>
+          <input type="text" placeholder="请输入科室名称" style="width:160px">
+        </div>
+        <button class="btn btn-primary" style="padding:5px 16px">查 询</button>
+        <button class="btn btn-default" style="padding:5px 16px">重 置</button>
+      </div>
+    </div>
+
+    <!-- 表格 -->
+    <div class="card" style="padding:0">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="width:60px">序号</th>
+            <th>科室名称</th>
+            <th>弹窗内容预览</th>
+            <th style="width:120px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <tr>
+            <td>1</td>
+            <td>口腔科</td>
+            <td>初诊患者请携带本人身份证及既往病历资料… <span class="tag-red">⚠ 含红色提示</span></td>
+            <td>
+              <button class="btn-link" onclick="openDrawer('edit',0)">编辑</button>
+              <button class="btn-link red" onclick="showConfirm(0)">删除</button>
+            </td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>口腔正畸科</td>
+            <td>初诊患者需携带近期口腔全景片（6个月内）… <span class="tag-red">⚠ 含红色提示</span></td>
+            <td>
+              <button class="btn-link" onclick="openDrawer('edit',1)">编辑</button>
+              <button class="btn-link red" onclick="showConfirm(1)">删除</button>
+            </td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td>口腔修复科</td>
+            <td>本科室仅限预约挂号，现场挂号名额有限，建议提前预约。</td>
+            <td>
+              <button class="btn-link" onclick="openDrawer('edit',2)">编辑</button>
+              <button class="btn-link red" onclick="showConfirm(2)">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="pagination" style="padding:12px 16px">
+        <span>共 3 条记录</span>
+        <div class="page-btns">
+          <button class="page-btn">‹</button>
+          <button class="page-btn active">1</button>
+          <button class="page-btn">›</button>
+          <select style="border:1px solid #d9d9d9;border-radius:4px;padding:3px 6px;font-size:12px"><option>10条/页</option><option>20条/页</option></select>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 新增/编辑抽屉 -->
+<div class="drawer-mask" id="drawer-mask" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-header">
+    <span class="drawer-title" id="drawer-title">新增科室弹窗配置</span>
+    <span class="drawer-close" onclick="closeDrawer()">×</span>
+  </div>
+  <div class="drawer-body">
+    <div class="form-item">
+      <div class="form-label"><span class="required">*</span> 科室选择</div>
+      <input class="form-input" id="dept-input" placeholder="请输入科室名称搜索…" list="dept-list">
+      <datalist id="dept-list">
+        <option value="口腔科"></option>
+        <option value="口腔正畸科"></option>
+        <option value="口腔修复科"></option>
+        <option value="口腔颌面外科"></option>
+        <option value="儿童口腔科"></option>
+        <option value="牙周病科"></option>
+        <option value="口腔黏膜科"></option>
+        <option value="种植科"></option>
+      </datalist>
+      <div style="font-size:11px;color:#999;margin-top:4px">支持模糊搜索，从HIS科室列表中选择</div>
+    </div>
+    <div class="form-item">
+      <div class="form-label"><span class="required">*</span> 弹窗内容配置</div>
+      <div class="content-list" id="content-list"></div>
+      <button class="add-row-btn" onclick="addContentRow()">+ 添加内容段</button>
+    </div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-default" onclick="closeDrawer()">取 消</button>
+    <button class="btn btn-primary" onclick="saveDrawer()">保 存</button>
+  </div>
+</div>
+
+<!-- 删除确认 -->
+<div class="confirm-modal" id="confirm-modal">
+  <div class="confirm-box">
+    <div class="confirm-title">⚠️ 确认删除</div>
+    <div class="confirm-desc">确认删除该科室的弹窗配置？删除后自助机将不再展示该科室的提示弹窗。</div>
+    <div class="confirm-footer">
+      <button class="btn btn-default" onclick="closeConfirm()">取 消</button>
+      <button class="btn btn-danger" onclick="doDelete()">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+</div>
+
+<script>
+// ===== 页面切换 =====
+function switchPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ===== 自助机端弹窗 =====
+function showModal(type) {
+  if (!type) { goNextDirect(); return; }
+  document.getElementById('modal-' + type).classList.add('show');
+}
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+}
+function goNext(id) {
+  closeModal(id);
+  document.getElementById('modal-success').classList.add('show');
+}
+function goNextDirect() {
+  document.getElementById('modal-success').classList.add('show');
+}
+
+// ===== 控制台端 =====
+const mockData = [
+  { dept: '口腔科', contents: [
+    { text: '本科室挂号须知：', color: 'black' },
+    { text: '初诊患者请携带本人身份证及既往病历资料，以便医生了解病史。', color: 'black' },
+    { text: '⚠ 口腔正畸专项门诊每周二、四下午开诊，其余时间不接诊正畸患者。', color: 'red' },
+    { text: '⚠ 如需拔牙，请提前告知是否有高血压、糖尿病等基础疾病。', color: 'red' },
+  ]},
+  { dept: '口腔正畸科', contents: [
+    { text: '口腔正畸科就诊须知：', color: 'black' },
+    { text: '初诊患者需携带近期口腔全景片（6个月内），如无请先至放射科拍摄。', color: 'black' },
+    { text: '⚠ 本科室暂停接受新患者挂号，恢复时间另行通知，请关注医院公告。', color: 'red' },
+  ]},
+  { dept: '口腔修复科', contents: [
+    { text: '本科室仅限预约挂号，现场挂号名额有限，建议提前预约。', color: 'black' },
+  ]},
+];
+
+let editIndex = -1;
+let deleteIndex = -1;
+let rowCount = 0;
+
+function openDrawer(mode, idx) {
+  document.getElementById('drawer-mask').classList.add('show');
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('content-list').innerHTML = '';
+  rowCount = 0;
+
+  if (mode === 'add') {
+    document.getElementById('drawer-title').textContent = '新增科室弹窗配置';
+    document.getElementById('dept-input').value = '';
+    document.getElementById('dept-input').disabled = false;
+    editIndex = -1;
+    addContentRow();
+  } else {
+    document.getElementById('drawer-title').textContent = '编辑科室弹窗配置';
+    editIndex = idx;
+    const d = mockData[idx];
+    document.getElementById('dept-input').value = d.dept;
+    document.getElementById('dept-input').disabled = true;
+    d.contents.forEach(c => addContentRow(c.text, c.color));
+  }
+}
+
+function closeDrawer() {
+  document.getElementById('drawer-mask').classList.remove('show');
+  document.getElementById('drawer').classList.remove('open');
+}
+
+function addContentRow(text='', color='black') {
+  const id = rowCount++;
+  const list = document.getElementById('content-list');
+  const row = document.createElement('div');
+  row.className = 'content-row';
+  row.id = 'row-' + id;
+  row.innerHTML = `
+    <div class="content-row-top">
+      <textarea placeholder="请输入内容（最多200字）" maxlength="200">${text}</textarea>
+    </div>
+    <div class="content-row-bottom">
+      <div class="radio-group">
+        <label class="radio-label">
+          <input type="radio" name="color-${id}" value="black" ${color==='black'?'checked':''}> 黑色
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="color-${id}" value="red" ${color==='red'?'checked':''}> <span style="color:#ff4d4f">红色</span>
+        </label>
+      </div>
+      <button class="btn-link red" onclick="removeRow('row-${id}')">删除</button>
+    </div>`;
+  list.appendChild(row);
+}
+
+function removeRow(id) {
+  const list = document.getElementById('content-list');
+  if (list.children.length <= 1) { showToast('至少保留一段内容'); return; }
+  document.getElementById(id).remove();
+}
+
+function saveDrawer() {
+  const dept = document.getElementById('dept-input').value.trim();
+  if (!dept) { showToast('请选择科室'); return; }
+  const rows = document.querySelectorAll('#content-list .content-row');
+  if (rows.length === 0) { showToast('请至少添加一段内容'); return; }
+  let valid = true;
+  rows.forEach(r => { if (!r.querySelector('textarea').value.trim()) valid = false; });
+  if (!valid) { showToast('内容不能为空'); return; }
+  closeDrawer();
+  showToast(editIndex >= 0 ? '编辑成功' : '新增成功');
+}
+
+function showConfirm(idx) {
+  deleteIndex = idx;
+  document.getElementById('confirm-modal').classList.add('show');
+}
+function closeConfirm() {
+  document.getElementById('confirm-modal').classList.remove('show');
+}
+function doDelete() {
+  closeConfirm();
+  showToast('删除成功');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+</script>
+</body>
+</html>
